@@ -9,9 +9,11 @@ import {
   LogOut, 
   User,
   Menu,
-  X
+  X,
+  Settings
 } from 'lucide-react';
 import { useState } from 'react';
+import MFAManagement from './MFAManagement';
 
 const Layout = () => {
   const { user, logout, isAdmin, isEditor } = useAuth();
