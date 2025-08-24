@@ -92,9 +92,24 @@ const Layout = () => {
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-medium text-gray-900">{user?.full_name}</p>
-                    <p className="text-xs text-gray-500">@{user?.username}</p>
+                    <p className="text-xs text-gray-500">
+                      @{user?.username}
+                      {user?.mfa_enabled && (
+                        <span className="ml-2 text-green-600">🛡️ MFA</span>
+                      )}
+                    </p>
                   </div>
                 </div>
+
+                <Button
+                  onClick={() => setShowMFASettings(true)}
+                  variant="outline"
+                  size="sm"
+                  className="flex items-center space-x-2 text-gray-600 hover:text-gray-900"
+                >
+                  <Settings className="h-4 w-4" />
+                  <span>Security</span>
+                </Button>
 
                 <Button
                   onClick={handleLogout}
