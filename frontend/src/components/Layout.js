@@ -19,6 +19,7 @@ const Layout = () => {
   const { user, logout, isAdmin, isEditor } = useAuth();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [showMFASettings, setShowMFASettings] = useState(false);
 
   const navigation = [
     { name: 'Dashboard', href: '/', icon: Home, current: location.pathname === '/' },
