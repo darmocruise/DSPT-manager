@@ -16,9 +16,10 @@ const LoginPage = () => {
     e.preventDefault();
     setLoading(true);
     
-    const success = await login(username, password);
-    if (success) {
-      // Navigation will be handled by the auth context
+    const result = await login(username, password);
+    if (result?.requiresMFA) {
+      // MFA is required, the App component will handle showing MFA verification
+      // Just keep the form visible until MFA is completed
     }
     
     setLoading(false);
