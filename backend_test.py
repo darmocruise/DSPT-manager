@@ -1,0 +1,408 @@
+import requests
+import sys
+import json
+from datetime import datetime
+
+class DSPTRBACTester:
+    def __init__(self, base_url="https://doc-edit-control.preview.emergentagent.com"):
+        self.base_url = base_url
+        self.api_url = f"{base_url}/api"
+        self.tokens = {}
+        self.users = {}
+        self.tests_run = 0
+        self.tests_passed = 0
+        self.test_record_id = None
+
+    def run_test(self, name, method, endpoint, expected_status, data=None, token=None, description=""):
+        """Run a single API test"""
+        url = f"{self.api_url}/{endpoint}"
+        headers = {'Content-Type': 'application/json'}
+        if token:
+            headers['Authorization'] = f'Bearer {token}'
+
+        self.tests_run += 1
+        print(f"\n🔍 Testing {name}...")
+        if description:
+            print(f"   Description: {description}")
+        
+        try:
+            if method == 'GET':
+                response = requests.get(url, headers=headers)
+            elif method == 'POST':
+                response = requests.post(url, json=data, headers=headers)
+            elif method == 'PUT':
+                response = requests.put(url, json=data, headers=headers)
+            elif method == 'DELETE':
+                response = requests.delete(url, headers=headers)
+
+            success = response.status_code == expected_status
+            if success:
+                self.tests_passed += 1
+                print(f"✅ Passed - Status: {response.status_code}")
+                try:
+                    return True, response.json()
+                except:
+                    return True, {}
+            else:
+                print(f"❌ Failed - Expected {expected_status}, got {response.status_code}")
+                try:
+                    error_detail = response.json()
+                    print(f"   Error: {error_detail}")
+                except:
+                    print(f"   Response: {response.text}")
+                return False, {}
+
+        except Exception as e:
+            print(f"❌ Failed - Error: {str(e)}")
+            return False, {}
+
+    def test_authentication(self):
+        """Test authentication for all user roles"""
+        print("\n" + "="*50)
+        print("TESTING AUTHENTICATION")
+        print("="*50)
+        
+        test_accounts = [
+            ("admin", "admin123", "admin"),
+            ("editor", "editor123", "editor"), 
+            ("viewer", "viewer123", "viewer")
+        ]
+        
+        for username, password, expected_role in test_accounts:
+            success, response = self.run_test(
+                f"Login as {username}",
+                "POST",
+                "auth/login",
+                200,
+                data={"username": username, "password": password},
+                description=f"Testing login for {expected_role} role"
+            )
+            
+            if success and 'access_token' in response:
+                self.tokens[username] = response['access_token']
+                self.users[username] = response['user']
+                print(f"   ✅ Token obtained for {username}")
+                print(f"   ✅ Role: {response['user']['role']}")
+                
+                # Test /auth/me endpoint
+                me_success, me_response = self.run_test(
+                    f"Get current user info for {username}",
+                    "GET",
+                    "auth/me",
+                    200,
+                    token=self.tokens[username],
+                    description="Verify token validation"
+                )
+                
+                if me_success:
+                    print(f"   ✅ User info retrieved: {me_response['username']} ({me_response['role']})")
+            else:
+                print(f"   ❌ Failed to login as {username}")
+
+    def test_dashboard_stats(self):
+        """Test dashboard statistics endpoint"""
+        print("\n" + "="*50)
+        print("TESTING DASHBOARD STATISTICS")
+        print("="*50)
+        
+        for username in self.tokens:
+            success, response = self.run_test(
+                f"Dashboard stats for {username}",
+                "GET",
+                "dashboard/stats",
+                200,
+                token=self.tokens[username],
+                description="Get dashboard statistics"
+            )
+            
+            if success:
+                print(f"   ✅ Total records: {response.get('total_records', 'N/A')}")
+                print(f"   ✅ Status breakdown: {len(response.get('status_breakdown', []))} statuses")
+                print(f"   ✅ Sector breakdown: {len(response.get('sector_breakdown', []))} sectors")
+
+    def test_dspt_search(self):
+        """Test DSPT records search functionality"""
+        print("\n" + "="*50)
+        print("TESTING DSPT RECORDS SEARCH")
+        print("="*50)
+        
+        # Test basic search (all users should be able to search)
+        for username in self.tokens:
+            success, response = self.run_test(
+                f"Basic search for {username}",
+                "POST",
+                "dspt/search",
+                200,
+                data={"page": 1, "limit": 10},
+                token=self.tokens[username],
+                description="Basic search with pagination"
+            )
+            
+            if success:
+                print(f"   ✅ Total records: {response.get('total', 'N/A')}")
+                print(f"   ✅ Records returned: {len(response.get('records', []))}")
+                print(f"   ✅ Total pages: {response.get('total_pages', 'N/A')}")
+                
+                # Store a record ID for later tests
+                if response.get('records') and not self.test_record_id:
+                    self.test_record_id = response['records'][0]['id']
+                    print(f"   ✅ Test record ID stored: {self.test_record_id}")
+
+        # Test search with filters
+        search_tests = [
+            {"search": "NHS", "description": "Search by organization name"},
+            {"status_filter": "Met", "description": "Filter by status"},
+            {"sector_filter": "NHS", "description": "Filter by sector"},
+            {"search": "NHS", "status_filter": "Met", "description": "Combined search and filter"}
+        ]
+        
+        for search_params in search_tests:
+            success, response = self.run_test(
+                f"Search with filters: {search_params['description']}",
+                "POST",
+                "dspt/search",
+                200,
+                data={**search_params, "page": 1, "limit": 5},
+                token=self.tokens['viewer'],
+                description=search_params['description']
+            )
+
+    def test_record_details(self):
+        """Test getting individual record details"""
+        print("\n" + "="*50)
+        print("TESTING RECORD DETAILS")
+        print("="*50)
+        
+        if not self.test_record_id:
+            print("❌ No test record ID available, skipping record details tests")
+            return
+            
+        # All users should be able to view record details
+        for username in self.tokens:
+            success, response = self.run_test(
+                f"Get record details for {username}",
+                "GET",
+                f"dspt/{self.test_record_id}",
+                200,
+                token=self.tokens[username],
+                description="View individual record details"
+            )
+            
+            if success:
+                print(f"   ✅ Record: {response.get('organisation_name', 'N/A')}")
+                print(f"   ✅ Status: {response.get('status', 'N/A')}")
+                print(f"   ✅ Sector: {response.get('primary_sector', 'N/A')}")
+
+    def test_create_record_permissions(self):
+        """Test record creation permissions"""
+        print("\n" + "="*50)
+        print("TESTING CREATE RECORD PERMISSIONS")
+        print("="*50)
+        
+        test_record = {
+            "code": "TEST001",
+            "organisation_name": "Test Organization",
+            "status": "Met",
+            "date_of_publication": "2024-01-01",
+            "primary_sector": "Test Sector",
+            "integrated_care_board": "Test ICB"
+        }
+        
+        # Admin should be able to create
+        success, response = self.run_test(
+            "Create record as admin",
+            "POST",
+            "dspt",
+            200,
+            data=test_record,
+            token=self.tokens['admin'],
+            description="Admin should be able to create records"
+        )
+        
+        created_record_id = None
+        if success:
+            created_record_id = response.get('id')
+            print(f"   ✅ Record created with ID: {created_record_id}")
+        
+        # Editor should be able to create
+        editor_record = {**test_record, "code": "TEST002", "organisation_name": "Test Organization 2"}
+        success, response = self.run_test(
+            "Create record as editor",
+            "POST",
+            "dspt",
+            200,
+            data=editor_record,
+            token=self.tokens['editor'],
+            description="Editor should be able to create records"
+        )
+        
+        # Viewer should NOT be able to create
+        viewer_record = {**test_record, "code": "TEST003", "organisation_name": "Test Organization 3"}
+        success, response = self.run_test(
+            "Create record as viewer (should fail)",
+            "POST",
+            "dspt",
+            403,
+            data=viewer_record,
+            token=self.tokens['viewer'],
+            description="Viewer should NOT be able to create records"
+        )
+        
+        return created_record_id
+
+    def test_update_record_permissions(self, record_id):
+        """Test record update permissions"""
+        print("\n" + "="*50)
+        print("TESTING UPDATE RECORD PERMISSIONS")
+        print("="*50)
+        
+        if not record_id:
+            print("❌ No record ID available for update tests")
+            return
+            
+        update_data = {
+            "organisation_name": "Updated Test Organization",
+            "status": "Exceeded"
+        }
+        
+        # Admin should be able to update
+        success, response = self.run_test(
+            "Update record as admin",
+            "PUT",
+            f"dspt/{record_id}",
+            200,
+            data=update_data,
+            token=self.tokens['admin'],
+            description="Admin should be able to update records"
+        )
+        
+        # Editor should be able to update
+        editor_update = {"organisation_name": "Editor Updated Organization"}
+        success, response = self.run_test(
+            "Update record as editor",
+            "PUT",
+            f"dspt/{record_id}",
+            200,
+            data=editor_update,
+            token=self.tokens['editor'],
+            description="Editor should be able to update records"
+        )
+        
+        # Viewer should NOT be able to update
+        viewer_update = {"organisation_name": "Viewer Updated Organization"}
+        success, response = self.run_test(
+            "Update record as viewer (should fail)",
+            "PUT",
+            f"dspt/{record_id}",
+            403,
+            data=viewer_update,
+            token=self.tokens['viewer'],
+            description="Viewer should NOT be able to update records"
+        )
+
+    def test_delete_record_permissions(self, record_id):
+        """Test record deletion permissions"""
+        print("\n" + "="*50)
+        print("TESTING DELETE RECORD PERMISSIONS")
+        print("="*50)
+        
+        if not record_id:
+            print("❌ No record ID available for delete tests")
+            return
+            
+        # Editor should NOT be able to delete
+        success, response = self.run_test(
+            "Delete record as editor (should fail)",
+            "DELETE",
+            f"dspt/{record_id}",
+            403,
+            token=self.tokens['editor'],
+            description="Editor should NOT be able to delete records"
+        )
+        
+        # Viewer should NOT be able to delete
+        success, response = self.run_test(
+            "Delete record as viewer (should fail)",
+            "DELETE",
+            f"dspt/{record_id}",
+            403,
+            token=self.tokens['viewer'],
+            description="Viewer should NOT be able to delete records"
+        )
+        
+        # Admin should be able to delete
+        success, response = self.run_test(
+            "Delete record as admin",
+            "DELETE",
+            f"dspt/{record_id}",
+            200,
+            token=self.tokens['admin'],
+            description="Admin should be able to delete records"
+        )
+
+    def test_unauthorized_access(self):
+        """Test unauthorized access attempts"""
+        print("\n" + "="*50)
+        print("TESTING UNAUTHORIZED ACCESS")
+        print("="*50)
+        
+        # Test without token
+        success, response = self.run_test(
+            "Access without token (should fail)",
+            "GET",
+            "dashboard/stats",
+            401,
+            description="Should require authentication"
+        )
+        
+        # Test with invalid token
+        success, response = self.run_test(
+            "Access with invalid token (should fail)",
+            "GET",
+            "dashboard/stats",
+            401,
+            token="invalid_token_here",
+            description="Should reject invalid tokens"
+        )
+
+def main():
+    print("🚀 Starting DSPT RBAC Backend API Tests")
+    print("="*60)
+    
+    tester = DSPTRBACTester()
+    
+    # Run all tests
+    tester.test_authentication()
+    
+    if not tester.tokens:
+        print("\n❌ Authentication failed for all users, stopping tests")
+        return 1
+    
+    tester.test_unauthorized_access()
+    tester.test_dashboard_stats()
+    tester.test_dspt_search()
+    tester.test_record_details()
+    
+    # Test CRUD permissions
+    created_record_id = tester.test_create_record_permissions()
+    tester.test_update_record_permissions(created_record_id)
+    tester.test_delete_record_permissions(created_record_id)
+    
+    # Print final results
+    print("\n" + "="*60)
+    print("📊 FINAL TEST RESULTS")
+    print("="*60)
+    print(f"Tests run: {tester.tests_run}")
+    print(f"Tests passed: {tester.tests_passed}")
+    print(f"Tests failed: {tester.tests_run - tester.tests_passed}")
+    print(f"Success rate: {(tester.tests_passed/tester.tests_run)*100:.1f}%")
+    
+    if tester.tests_passed == tester.tests_run:
+        print("\n🎉 All tests passed! Backend API is working correctly.")
+        return 0
+    else:
+        print(f"\n⚠️  {tester.tests_run - tester.tests_passed} tests failed. Please check the issues above.")
+        return 1
+
+if __name__ == "__main__":
+    sys.exit(main())
