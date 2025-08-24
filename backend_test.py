@@ -1,6 +1,7 @@
 import requests
 import sys
 import json
+import time
 from datetime import datetime
 
 class DSPTRBACTester:
@@ -9,6 +10,8 @@ class DSPTRBACTester:
         self.api_url = f"{base_url}/api"
         self.tokens = {}
         self.users = {}
+        self.mfa_secrets = {}
+        self.backup_codes = {}
         self.tests_run = 0
         self.tests_passed = 0
         self.test_record_id = None
