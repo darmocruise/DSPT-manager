@@ -133,19 +133,38 @@ function App() {
       <div className="App">
         <BrowserRouter>
           <Routes>
-            <Route path="/login" element={
-              !authValue.isAuthenticated ? <LoginPage /> : <Navigate to="/" replace />
-            } />
+            {/* MFA Verification Route */}
+            {mfaPending && (
+              <Route path="*" element={
+                <MFAVerification
+                  username={mfaPending.username}
+                  password={mfaPending.password}
+                  onSuccess={() => {
+                    // MFA verification successful, user should be logged in
+                    setMfaPending(null);
+                  }}
+                  onBack={() => {
+                    setMfaPending(null);
+                  }}
+                />
+              } />
+            )}
             
-            <Route path="/" element={
-              authValue.isAuthenticated ? <Layout /> : <Navigate to="/login" replace />
-            }>
-              <Route index element={<Dashboard />} />
-              <Route path="records" element={<DSPTRecords />} />
-              <Route path="records/:id" element={<RecordDetails />} />
-              <Route path="records/:id/edit" element={<EditRecord />} />
-              <Route path="create" element={<CreateRecord />} />
-            </Route>
+            {/* Login Route */}
+            {!mfaPending && !authValue.isAuthenticated && (
+              <Route path="*" element={<LoginPage />} />
+            )}
+            
+            {/* Protected Routes */}
+            {!mfaPending && authValue.isAuthenticated && (
+              <Route path="/" element={<Layout />}>
+                <Route index element={<Dashboard />} />
+                <Route path="records" element={<DSPTRecords />} />
+                <Route path="records/:id" element={<RecordDetails />} />
+                <Route path="records/:id/edit" element={<EditRecord />} />
+                <Route path="create" element={<CreateRecord />} />
+              </Route>
+            )}
           </Routes>
         </BrowserRouter>
         <Toaster position="top-right" />
