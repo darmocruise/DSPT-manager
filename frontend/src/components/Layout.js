@@ -212,7 +212,23 @@ const Layout = () => {
       {/* Main content */}
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="fade-in">
-          <Outlet />
+          {showMFASettings ? (
+            <div className="space-y-6">
+              <div className="flex items-center space-x-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setShowMFASettings(false)}
+                >
+                  ← Back
+                </Button>
+                <h1 className="text-2xl font-bold text-gray-900">Security Settings</h1>
+              </div>
+              <MFAManagement />
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </div>
       </main>
     </div>
