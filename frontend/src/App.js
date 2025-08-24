@@ -5,6 +5,7 @@ import axios from "axios";
 import { Toaster } from "./components/ui/sonner";
 import { toast } from "sonner";
 import LoginPage from "./components/LoginPage";
+import MFAVerification from "./components/MFAVerification";
 import Dashboard from "./components/Dashboard";
 import DSPTRecords from "./components/DSPTRecords";
 import RecordDetails from "./components/RecordDetails";
