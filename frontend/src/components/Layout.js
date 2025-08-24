@@ -170,7 +170,12 @@ const Layout = () => {
                   <User className="h-8 w-8 text-gray-400" />
                   <div className="flex-1">
                     <p className="text-base font-medium text-gray-900">{user?.full_name}</p>
-                    <p className="text-sm text-gray-500">@{user?.username}</p>
+                    <p className="text-sm text-gray-500">
+                      @{user?.username}
+                      {user?.mfa_enabled && (
+                        <span className="ml-2 text-green-600">🛡️ MFA</span>
+                      )}
+                    </p>
                     <div className={`inline-block px-2 py-1 rounded text-xs font-medium mt-1 ${
                       user?.role === 'admin' ? 'role-admin' :
                       user?.role === 'editor' ? 'role-editor' : 'role-viewer'
@@ -179,6 +184,17 @@ const Layout = () => {
                     </div>
                   </div>
                 </div>
+                <Button
+                  onClick={() => {
+                    setShowMFASettings(true);
+                    setMobileMenuOpen(false);
+                  }}
+                  variant="outline"
+                  className="w-full mx-3 mt-2 flex items-center justify-center space-x-2"
+                >
+                  <Settings className="h-4 w-4" />
+                  <span>Security Settings</span>
+                </Button>
                 <Button
                   onClick={handleLogout}
                   variant="outline"
