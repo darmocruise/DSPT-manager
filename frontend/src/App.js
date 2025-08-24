@@ -33,6 +33,7 @@ axios.defaults.headers.common['Content-Type'] = 'application/json';
 function App() {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [mfaPending, setMfaPending] = useState(null); // Store username/password for MFA step
 
   useEffect(() => {
     // Check if user is already logged in
@@ -57,28 +58,47 @@ function App() {
     }
   }, []);
 
-  const login = async (username, password) => {
+  const login = async (username, password, mfaToken = null) => {
     try {
-      const response = await axios.post(`${API}/auth/login`, {
-        username,
-        password
-      });
+      let response;
       
-      const { access_token, user: userData } = response.data;
+      if (mfaToken) {
+        // MFA verification step
+        response = await axios.post(`${API}/auth/verify-mfa`, {
+          username,
+          password,
+          mfa_token: mfaToken
+        });
+      } else {
+        // Initial login step
+        response = await axios.post(`${API}/auth/login`, {
+          username,
+          password
+        });
+      }
       
-      // Store token
+      const { access_token, user: userData, requires_mfa } = response.data;
+      
+      if (requires_mfa) {
+        // MFA is required, store credentials for MFA verification step
+        setMfaPending({ username, password });
+        toast.info('Please provide your authenticator code');
+        return { requiresMFA: true };
+      }
+      
+      // Full login successful
       localStorage.setItem('token', access_token);
       axios.defaults.headers.common['Authorization'] = `Bearer ${access_token}`;
-      
-      // Set user
       setUser(userData);
+      setMfaPending(null);
       
       toast.success('Login successful!');
-      return true;
+      return { success: true };
+      
     } catch (error) {
       const message = error.response?.data?.detail || 'Login failed';
       toast.error(message);
-      return false;
+      return { success: false, error: message };
     }
   };
 
@@ -86,6 +106,7 @@ function App() {
     localStorage.removeItem('token');
     delete axios.defaults.headers.common['Authorization'];
     setUser(null);
+    setMfaPending(null);
     toast.success('Logged out successfully');
   };
 
