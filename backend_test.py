@@ -537,7 +537,7 @@ class DSPTRBACTester:
         )
 
 def main():
-    print("🚀 Starting DSPT RBAC Backend API Tests")
+    print("🚀 Starting DSPT RBAC Backend API Tests with MFA")
     print("="*60)
     
     tester = DSPTRBACTester()
@@ -549,6 +549,7 @@ def main():
         print("\n❌ Authentication failed for all users, stopping tests")
         return 1
     
+    # Basic functionality tests
     tester.test_unauthorized_access()
     tester.test_dashboard_stats()
     tester.test_dspt_search()
@@ -558,6 +559,16 @@ def main():
     created_record_id = tester.test_create_record_permissions()
     tester.test_update_record_permissions(created_record_id)
     tester.test_delete_record_permissions(created_record_id)
+    
+    # MFA-specific tests
+    print("\n" + "🔐"*20)
+    print("STARTING MFA-SPECIFIC TESTS")
+    print("🔐"*20)
+    
+    tester.test_mfa_setup_flow()
+    tester.test_mfa_login_flow()
+    tester.test_mfa_management_endpoints()
+    tester.test_mfa_security_features()
     
     # Print final results
     print("\n" + "="*60)
@@ -569,7 +580,7 @@ def main():
     print(f"Success rate: {(tester.tests_passed/tester.tests_run)*100:.1f}%")
     
     if tester.tests_passed == tester.tests_run:
-        print("\n🎉 All tests passed! Backend API is working correctly.")
+        print("\n🎉 All tests passed! Backend API with MFA is working correctly.")
         return 0
     else:
         print(f"\n⚠️  {tester.tests_run - tester.tests_passed} tests failed. Please check the issues above.")
